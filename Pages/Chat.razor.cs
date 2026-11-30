@@ -43,6 +43,9 @@
             private Supabase.Realtime.RealtimeChannel? _presenceChannel;
             private System.Timers.Timer? _presenceTimer;
             public long SelectedPrivateUser {get; set;}
+            protected string? SelectedPrivateUsername {get; set;}
+            // Header text: the other person's name in a private chat, otherwise the lobby
+            protected string ChatTitle => SelectedPrivateUser == 0 ? "Global Lobby" : (SelectedPrivateUsername ?? "Private chat");
             protected string? CurrentRoomId {get; set;}
             private int CurrentUserId {get; set;} // Default to global chat ID
             private PresenceDTO? globalChatUser = new PresenceDTO { UserId = 0, Username = "Global Chat", LastSeen = DateTime.UtcNow };
@@ -481,6 +484,7 @@
             private async Task SelectedGlobalChat()
             {
                 SelectedPrivateUser = 0;
+                SelectedPrivateUsername = null;
                 CurrentRoomId = "public-messages";
                 await LoadMessagesAsync();
             }
@@ -493,6 +497,7 @@
                 }
                 sendToId = targetUser.UserId;
                 SelectedPrivateUser = targetUser.UserId;
+                SelectedPrivateUsername = targetUser.Username;
                 CurrentRoomId = $"private-{Math.Min(CurrentUserId, targetUser.UserId)}-{Math.Max(CurrentUserId, targetUser.UserId)}";
                 // Re-subscribe in parallel so the messages don't wait for Supabase's subscribe ack.
                 var realtimeTask = SetupRealtimeAsync();
@@ -509,6 +514,7 @@
             public async Task SelectGlobalChat()
             {
                 SelectedPrivateUser = 0;
+                SelectedPrivateUsername = null;
                 CurrentRoomId = "public-messages";
                 sendToId = 0;
                 var realtimeTask = SetupRealtimeAsync();

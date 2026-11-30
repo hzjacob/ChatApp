@@ -63,6 +63,74 @@ html, body {
     max-width: 70%;
 }
 
+/* ---------- Chat: Markdown inside bubbles ---------- */
+.chat-markdown {
+    word-wrap: break-word;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+}
+
+.chat-markdown > :first-child { margin-top: 0; }
+.chat-markdown > :last-child { margin-bottom: 0; }
+
+.chat-markdown p,
+.chat-markdown ul,
+.chat-markdown ol,
+.chat-markdown pre,
+.chat-markdown table,
+.chat-markdown blockquote {
+    margin: 0 0 0.5em;
+}
+
+.chat-markdown ul,
+.chat-markdown ol {
+    padding-left: 1.4em;
+}
+
+.chat-markdown code {
+    font-family: ui-monospace, Consolas, "Courier New", monospace;
+    font-size: 0.9em;
+}
+
+.chat-markdown :not(pre) > code {
+    padding: 0.1em 0.3em;
+    border-radius: 4px;
+    background: rgba(127, 127, 127, 0.18);
+}
+
+.chat-markdown pre {
+    max-width: 100%;
+    padding: 0.6em 0.8em;
+    border-radius: 8px;
+    background: rgba(127, 127, 127, 0.18);
+    overflow-x: auto;
+    white-space: pre;
+    overflow-wrap: normal;
+}
+
+.chat-markdown table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+}
+
+.chat-markdown th,
+.chat-markdown td {
+    padding: 0.25em 0.5em;
+    border: 1px solid rgba(127, 127, 127, 0.4);
+}
+
+.chat-markdown a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.chat-markdown blockquote {
+    padding-left: 0.8em;
+    border-left: 3px solid rgba(127, 127, 127, 0.5);
+}
+
 /* ---------- Chat: phones ---------- */
 @media (max-width: 599.98px) {
     /* Chat fills the screen under the app bar (56px on mobile) */
@@ -94,4 +162,85 @@ html, body {
         padding: 8px !important;
         padding-bottom: calc(8px + env(safe-area-inset-bottom)) !important;
     }
+}
+
+/* =====================================================================
+   Classic theme
+   Applied when the "Classic" theme is picked (wrapper gets .theme-classic,
+   plus .theme-light / .theme-dark). Quiet and restrained: warm neutrals,
+   one muted accent (from the palette), hairline borders, soft shadows.
+   No gradients, blur or animation.
+   ===================================================================== */
+.theme-classic {
+    --cl-border: #E4E2DD;
+    --cl-shadow: 0 1px 2px rgba(28, 25, 23, .04), 0 4px 16px rgba(28, 25, 23, .05);
+    --cl-other-bubble: #F1F0EC;
+}
+
+.theme-classic.theme-dark {
+    --cl-border: #2E3138;
+    --cl-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25);
+    --cl-other-bubble: #262930;
+}
+
+/* App bar: same color as the page, separated by a thin line */
+.theme-classic .mud-appbar {
+    box-shadow: none !important;
+    border-bottom: 1px solid var(--cl-border);
+}
+
+/* Cards and panels: hairline border, soft shadow */
+.theme-classic .auth-card,
+.theme-classic .chat-pane,
+.theme-classic .mud-card {
+    border: 1px solid var(--cl-border);
+    border-radius: 14px !important;
+    box-shadow: var(--cl-shadow) !important;
+}
+
+.theme-classic .chat-pane .mud-toolbar.mud-theme-primary {
+    background: var(--mud-palette-surface) !important;
+    color: var(--mud-palette-text-primary) !important;
+    border-bottom: 1px solid var(--cl-border);
+}
+
+.theme-classic .chat-pane .mud-divider {
+    border-color: var(--cl-border);
+}
+
+/* Buttons: calm, normal-case, no lift */
+.theme-classic .mud-button-root.mud-button-filled,
+.theme-classic .mud-button-root.mud-button-outlined {
+    border-radius: 10px;
+    text-transform: none;
+    font-weight: 500;
+    letter-spacing: 0;
+}
+
+.theme-classic .mud-button-filled {
+    box-shadow: none !important;
+}
+
+.theme-classic .mud-button-outlined {
+    border-color: var(--cl-border) !important;
+}
+
+/* Inputs */
+.theme-classic .mud-input-outlined .mud-input-outlined-border {
+    border-radius: 10px;
+}
+
+/* Chat bubbles: flat, no shadow */
+.theme-classic .chat-bubble-wrap .mud-paper {
+    box-shadow: none !important;
+    border-radius: 14px !important;
+}
+
+.theme-classic .chat-bubble-wrap.align-start .mud-paper {
+    background: var(--cl-other-bubble) !important;
+    border-bottom-left-radius: 4px !important;
+}
+
+.theme-classic .chat-bubble-wrap .mud-paper.mud-theme-primary {
+    border-bottom-right-radius: 4px !important;
 }

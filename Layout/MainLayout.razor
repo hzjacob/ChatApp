@@ -11,6 +11,8 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 
+@* Theme-specific CSS hook (e.g. "theme-classic") plus the current light/dark mode *@
+<div class="@ThemeService.Current?.CssClass @(IsDarkMode ? "theme-dark" : "theme-light")">
 <MudLayout>
     <MudAppBar Elevation="1">
         @if (IsChatPage)
@@ -66,6 +68,7 @@
         @Body
     </MudMainContent>
 </MudLayout>
+</div>
 
 @code {
     private MudThemeProvider? _themeProvider;
