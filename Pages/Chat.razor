@@ -28,9 +28,26 @@
                                    Class="d-flex d-sm-none mr-1"
                                    aria-label="Online users"
                                    OnClick="@(() => _drawerOpen = true)" />
-                    <MudIcon Icon="@Icons.Material.Filled.ChatBubble" Class="mr-2" />
-                    <MudText Typo="Typo.h6">@ChatTitle</MudText>
+                    <MudIcon Icon="@(SelectedGroup is not null ? Icons.Material.Filled.Groups : Icons.Material.Filled.ChatBubble)" Class="mr-2" />
+                    <div class="d-flex flex-column" style="min-width: 0;">
+                        <MudText Typo="Typo.h6">@ChatTitle</MudText>
+                        @if (SelectedGroup is not null)
+                        {
+                            @* Member names under the group title *@
+                            <MudText Typo="Typo.caption" Style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                @string.Join(", ", SelectedGroup.Members.Select(m => m.Username))
+                            </MudText>
+                        }
+                    </div>
                     <MudSpacer />
+                    @if (SelectedGroup is not null)
+                    {
+                        <MudTooltip Text="Leave group">
+                            <MudIconButton Icon="@Icons.Material.Filled.ExitToApp"
+                                           Color="Color.Inherit"
+                                           OnClick="@LeaveCurrentGroupAsync" />
+                        </MudTooltip>
+                    }
                     <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Color="Color.Inherit" />
                     @* Added Logout Button *@
                     <MudTooltip Text="Logout">
@@ -122,7 +139,7 @@
     private RenderFragment Sidebar => @<div class="d-flex flex-column h-100">
         @* Global Lobby Button *@
         <MudButton FullWidth="true"
-                Variant="@(SelectedPrivateUser == 0 ? Variant.Filled : Variant.Text)"
+                Variant="@(IsLobbySelected ? Variant.Filled : Variant.Text)"
                 Color="Color.Primary"
                 StartIcon="@Icons.Material.Filled.Public"
                 OnClick="@(async () => { _drawerOpen = false; await SelectGlobalChat(); })"
@@ -130,6 +147,52 @@
                 Style="border-radius: 12px; min-height: 48px;">
             Global Lobby
         </MudButton>
+
+        @* Groups *@
+        <MudPaper Elevation="3" Class="pa-3 mb-2" Style="border-radius: 16px; max-height: 40%; overflow-y: auto;">
+            <div class="d-flex align-center justify-space-between">
+                <MudText Typo="Typo.h6">Groups (@Groups.Count)</MudText>
+                <MudTooltip Text="New group">
+                    <MudIconButton Icon="@Icons.Material.Filled.GroupAdd"
+                                   Size="Size.Small"
+                                   OnClick="@(() => _showNewGroup = !_showNewGroup)" />
+                </MudTooltip>
+            </div>
+
+            @if (_showNewGroup)
+            {
+                <div class="d-flex align-center mt-2">
+                    <MudTextField @bind-Value="NewGroupName"
+                                  Placeholder="Group name"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Immediate="true"
+                                  MaxLength="60"
+                                  OnKeyDown="@(async (KeyboardEventArgs e) => { if (e.Key == "Enter") await CreateGroupAsync(); })" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Check"
+                                   Color="Color.Primary"
+                                   Disabled="@(string.IsNullOrWhiteSpace(NewGroupName) || _isCreatingGroup)"
+                                   OnClick="@CreateGroupAsync" />
+                </div>
+            }
+
+            <MudList T="GroupDTO" Dense="true">
+                @foreach (GroupDTO group in Groups)
+                {
+                    var isOpen = SelectedGroup?.Id == group.Id;
+                    <MudListItem OnClick="@(async () => { _drawerOpen = false; await OpenGroupChat(group); })">
+                        <div class="d-flex align-center">
+                            <MudIcon Icon="@Icons.Material.Filled.Groups"
+                                     Size="Size.Small"
+                                     Color="@(isOpen ? Color.Primary : Color.Default)"
+                                     Class="mr-3" />
+                            <MudText Typo="Typo.body2" Style="@(isOpen ? "font-weight: 600;" : null)">@group.Name</MudText>
+                            <MudText Typo="Typo.caption" Class="ml-2 mud-text-secondary">@group.Members.Count</MudText>
+                        </div>
+                    </MudListItem>
+                }
+            </MudList>
+        </MudPaper>
 
         @* Scrollable Container *@
         <MudPaper Elevation="3" Class="pa-4 flex-grow-1" Style="border-radius: 16px; overflow-y: auto;">
@@ -165,6 +228,12 @@
                                     {
                                         <MudMenuItem Icon="@Icons.Material.Filled.Chat"
                                                     OnClick="@(async () => { _drawerOpen = false; await OpenPrivateChat(user); })">Message</MudMenuItem>
+                                    }
+                                    @if (SelectedGroup is not null && !IsInSelectedGroup(user))
+                                    {
+                                        @* e.g. add Hermes to the group that's open now *@
+                                        <MudMenuItem Icon="@Icons.Material.Filled.PersonAdd"
+                                                    OnClick="@(async () => await AddToCurrentGroupAsync(user))">Add to @SelectedGroup.Name</MudMenuItem>
                                     }
                                 </MudMenu>
                             </div>

@@ -45,7 +45,18 @@
             public long SelectedPrivateUser {get; set;}
             protected string? SelectedPrivateUsername {get; set;}
             // Header text: the other person's name in a private chat, otherwise the lobby
-            protected string ChatTitle => SelectedPrivateUser == 0 ? "Global Lobby" : (SelectedPrivateUsername ?? "Private chat");
+            protected string ChatTitle =>
+                SelectedGroup is not null ? SelectedGroup.Name
+                : SelectedPrivateUser == 0 ? "Global Lobby"
+                : (SelectedPrivateUsername ?? "Private chat");
+
+            // ---- Group chats ----
+            protected List<GroupDTO> Groups { get; set; } = new();
+            protected GroupDTO? SelectedGroup { get; set; }
+            protected bool IsLobbySelected => SelectedPrivateUser == 0 && SelectedGroup is null;
+            protected bool _showNewGroup;
+            protected string NewGroupName { get; set; } = "";
+            protected bool _isCreatingGroup;
             protected string? CurrentRoomId {get; set;}
             private int CurrentUserId {get; set;} // Default to global chat ID
             private PresenceDTO? globalChatUser = new PresenceDTO { UserId = 0, Username = "Global Chat", LastSeen = DateTime.UtcNow };
@@ -85,7 +96,7 @@
                 var realtimeTask = StartRealtimeAsync();
 
                 // Messages, online list and heartbeat are independent HTTP calls: run them together.
-                await Task.WhenAll(LoadMessagesAsync(), RefreshOnlineUsersAsync(), SendHeartbeat());
+                await Task.WhenAll(LoadMessagesAsync(), RefreshOnlineUsersAsync(), SendHeartbeat(), LoadGroupsAsync());
 
                 // If this is our first heartbeat the list may have been fetched before our row existed.
                 if (!OnlineUsers.Any(u => u.UserId == CurrentUserId))
@@ -455,7 +466,11 @@
             private void StartHeartbeatTimer(bool skipFirst = false)
             {
                 _presenceTimer = new System.Timers.Timer(30000); // 30 seconds
-                _presenceTimer.Elapsed += async (sender, e) => await SendHeartbeat();
+                _presenceTimer.Elapsed += async (sender, e) =>
+                {
+                    await SendHeartbeat();
+                    await LoadGroupsAsync();   // picks up groups someone else added you to
+                };
                 _presenceTimer.AutoReset = true;
                 _presenceTimer.Enabled = true;
 
@@ -485,6 +500,7 @@
             {
                 SelectedPrivateUser = 0;
                 SelectedPrivateUsername = null;
+                SelectedGroup = null;
                 CurrentRoomId = "public-messages";
                 await LoadMessagesAsync();
             }
@@ -498,6 +514,7 @@
                 sendToId = targetUser.UserId;
                 SelectedPrivateUser = targetUser.UserId;
                 SelectedPrivateUsername = targetUser.Username;
+                SelectedGroup = null;
                 CurrentRoomId = $"private-{Math.Min(CurrentUserId, targetUser.UserId)}-{Math.Max(CurrentUserId, targetUser.UserId)}";
                 // Re-subscribe in parallel so the messages don't wait for Supabase's subscribe ack.
                 var realtimeTask = SetupRealtimeAsync();
@@ -515,12 +532,168 @@
             {
                 SelectedPrivateUser = 0;
                 SelectedPrivateUsername = null;
+                SelectedGroup = null;
                 CurrentRoomId = "public-messages";
                 sendToId = 0;
                 var realtimeTask = SetupRealtimeAsync();
                 await LoadMessagesAsync(); // scrolls to bottom once rendered
                 await realtimeTask;
             }
+            // ================= Group chats =================
+
+            private HttpClient CreateApiClient()
+            {
+                var client = ClientFactory.CreateClient("ChatAppAPI");
+                client.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
+                return client;
+            }
+
+            public async Task LoadGroupsAsync()
+            {
+                try
+                {
+                    var groups = await CreateApiClient().GetFromJsonAsync<List<GroupDTO>>("api/groups");
+                    if (groups is null) return;
+
+                    Groups = groups;
+
+                    // Keep the open group's member list fresh (e.g. after Hermes was added).
+                    if (SelectedGroup is not null)
+                    {
+                        var fresh = Groups.FirstOrDefault(g => g.Id == SelectedGroup.Id);
+                        if (fresh is not null)
+                        {
+                            SelectedGroup = fresh;
+                        }
+                        else
+                        {
+                            // We were removed from the open group.
+                            Snackbar.Add($"You're no longer in {SelectedGroup.Name}.", Severity.Info);
+                            await SelectGlobalChat();
+                        }
+                    }
+
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error loading groups: {ex.Message}");
+                }
+            }
+
+            public async Task OpenGroupChat(GroupDTO group)
+            {
+                SelectedGroup = group;
+                SelectedPrivateUser = 0;
+                SelectedPrivateUsername = null;
+                sendToId = 0;
+                CurrentRoomId = group.RoomId;
+
+                var realtimeTask = SetupRealtimeAsync();
+                await LoadMessagesAsync(); // scrolls to bottom once rendered
+                await realtimeTask;
+            }
+
+            public async Task CreateGroupAsync()
+            {
+                var name = NewGroupName.Trim();
+                if (name.Length == 0 || _isCreatingGroup) return;
+
+                _isCreatingGroup = true;
+                try
+                {
+                    var response = await CreateApiClient().PostAsJsonAsync("api/groups", new { name });
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        Snackbar.Add($"Couldn't create the group: {await response.Content.ReadAsStringAsync()}", Severity.Error);
+                        return;
+                    }
+
+                    var group = await response.Content.ReadFromJsonAsync<GroupDTO>();
+                    if (group is null) return;
+
+                    Groups = Groups.Append(group).OrderBy(g => g.Name).ToList();
+                    NewGroupName = "";
+                    _showNewGroup = false;
+                    await OpenGroupChat(group);
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add("Connection error.", Severity.Error);
+                    Console.WriteLine(ex.Message);
+                }
+                finally
+                {
+                    _isCreatingGroup = false;
+                    StateHasChanged();
+                }
+            }
+
+            // Adds someone from the online list (e.g. Hermes) to the group that's open now.
+            public async Task AddToCurrentGroupAsync(PresenceDTO user)
+            {
+                if (SelectedGroup is null) return;
+                var group = SelectedGroup;
+
+                try
+                {
+                    var response = await CreateApiClient().PostAsJsonAsync(
+                        $"api/groups/{group.Id}/members", new { userId = user.UserId });
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        Snackbar.Add($"Couldn't add {user.Username}: {await response.Content.ReadAsStringAsync()}", Severity.Error);
+                        return;
+                    }
+
+                    var updated = await response.Content.ReadFromJsonAsync<GroupDTO>();
+                    if (updated is not null)
+                    {
+                        Groups = Groups.Select(g => g.Id == updated.Id ? updated : g).ToList();
+                        if (SelectedGroup?.Id == updated.Id) SelectedGroup = updated;
+                    }
+                    Snackbar.Add($"{user.Username} joined {group.Name}.", Severity.Success);
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add("Connection error.", Severity.Error);
+                    Console.WriteLine(ex.Message);
+                }
+                finally
+                {
+                    StateHasChanged();
+                }
+            }
+
+            public async Task LeaveCurrentGroupAsync()
+            {
+                if (SelectedGroup is null) return;
+                var group = SelectedGroup;
+
+                try
+                {
+                    var response = await CreateApiClient().DeleteAsync($"api/groups/{group.Id}/members/{CurrentUserId}");
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        Snackbar.Add($"Couldn't leave the group: {await response.Content.ReadAsStringAsync()}", Severity.Error);
+                        return;
+                    }
+
+                    Groups = Groups.Where(g => g.Id != group.Id).ToList();
+                    Snackbar.Add($"You left {group.Name}.", Severity.Info);
+                    await SelectGlobalChat();
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add("Connection error.", Severity.Error);
+                    Console.WriteLine(ex.Message);
+                }
+            }
+
+            protected bool IsInSelectedGroup(PresenceDTO user) =>
+                SelectedGroup?.Members.Any(m => m.UserId == user.UserId) == true;
+
             [JSInvokable] 
             public void OnChatScroll(bool atTop) 
             {
