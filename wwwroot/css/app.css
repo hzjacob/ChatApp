@@ -244,3 +244,10 @@ html, body {
 .theme-classic .chat-bubble-wrap .mud-paper.mud-theme-primary {
     border-bottom-right-radius: 4px !important;
 }
+
+
+/* No leftover highlight after a selection*/
+.mud-appbar .mud-menu .mud-icon-button:focus:not(:focus-visible),
+.mud-appbar .mud-menu .mud-button-root:focus:not(:focus-visible){
+    background-color: transparent;
+}
